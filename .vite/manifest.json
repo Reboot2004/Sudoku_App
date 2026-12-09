@@ -1,17 +1,17 @@
 {
   "index.html": {
-    "file": "assets/index-DXIe6yNe.js",
+    "file": "assets/index-CM9YKsrG.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true
   },
   "src/main.js": {
-    "file": "assets/app-CHkXHyXi.js",
+    "file": "assets/app-bPxbjfmY.js",
     "name": "app",
     "src": "src/main.js",
     "isEntry": true,
     "css": [
-      "assets/app-CMWayBK9.css"
+      "assets/app-iS-rrPBf.css"
     ]
   }
 }
