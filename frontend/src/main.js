@@ -1,4 +1,5 @@
 import './styles.css';
+try{if(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())document.body.classList.add('native');}catch{}
 
 const SCOPES = { cell:'Cell', row:'Row', column:'Column', box:'Box', grid:'Entire Grid' };
 const state = { section:'home', phase:'input', personal:null, dc:[], dcIndex:0, selected:40, mode:'number', scope:'cell', history:[], message:'', hint:null, wrong:new Set(),showImage:false,showHelp:false,nudge:null,cellUndo:null,pop:-1,dataDate:'',editBackup:null };
