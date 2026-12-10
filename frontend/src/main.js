@@ -87,4 +87,45 @@ let loadSeq=0;
 function fetchJsonTimeout(url,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);return fetch(url+(url.includes('?')?'&':'?')+'_='+Date.now(),{cache:'no-store',signal:c.signal}).then(r=>{clearTimeout(t);if(!r.ok)throw new Error('bad status');return r.json();}).catch(e=>{clearTimeout(t);throw e;});}
 function renderSaved(){try{const sv0=readSave();if(!(sv0&&sv0.dcSnaps&&sv0.dcSnaps.length))return false;state.dataDate=sv0.dcDate||'';state.dc=sv0.dcSnaps.map(s=>restore(JSON.parse(s)));state.dcIndex=Math.min(sv0.dcIndex||0,state.dc.length-1);if(sv0.personal){state.personal=restore(JSON.parse(sv0.personal));state.phase=sv0.personalPhase==='input'?'input':'solve';}state.message=`Offline - showing saved ${state.dataDate} puzzles.`;save();render();return true;}catch{return false;}}
 async function load(manual){const seq=++loadSeq;const alive=()=>seq===loadSeq;if(!manual)renderSaved();const urls=['https://raw.githubusercontent.com/Reboot2004/Sudoku_App/main/frontend/public/data/today.json','https://cdn.jsdelivr.net/gh/Reboot2004/Sudoku_App@main/frontend/public/data/today.json','/data/today.json'];for(const u of urls){try{const d=await fetchJsonTimeout(u,LOAD_TIMEOUT_MS);if(!alive())return;if(!d||!Array.isArray(d.puzzles)||!d.puzzles.length)continue;const base=u.startsWith('http')?u.slice(0,u.indexOf('/data/today.json')):'';state.dataDate=d.date;const sv=readSave();state.dc=d.puzzles.map((p,idx)=>{const q=Object.assign({},p);if(base&&typeof q.image==='string'&&q.image.startsWith('/'))q.image=base+q.image;const fresh=makePuzzle(q,`Deccan Chronicle · ${d.date}`);if(sv&&sv.dcDate===d.date&&sv.dcSnaps&&sv.dcSnaps[idx]){try{const saved=restore(JSON.parse(sv.dcSnaps[idx]));const freshGivens=fresh.cells.map(c=>c.given?c.value:0).join(','),savedGivens=saved.cells.map(c=>c.given?c.value:0).join(',');if(freshGivens!==savedGivens&&freshGivens.split(',').filter(v=>v!=='0').length>savedGivens.split(',').filter(v=>v!=='0').length) return fresh;if(freshGivens!==savedGivens&&fresh.verified&&!saved.verified) return fresh;if(freshGivens!==savedGivens){let diff=0;for(let i=0;i<81;i++) if(fresh.cells[i].given!==saved.cells[i].given||(fresh.cells[i].given&&fresh.cells[i].value!==saved.cells[i].value)) diff++;if(diff>3) return fresh;}return saved;}catch{}}fillAll(fresh);return fresh;});if(sv&&sv.personal){try{state.personal=restore(JSON.parse(sv.personal));state.phase=sv.personalPhase==='input'?'input':'solve';}catch{}}if(sv&&sv.dcDate===d.date)state.dcIndex=Math.min(sv.dcIndex||0,state.dc.length-1);else state.dcIndex=0;if(manual&&sv&&sv.dcDate!==d.date)state.message=`New puzzles loaded · ${d.date}.`;else state.message=`Today's puzzles · ${d.date}.`;save();return render();}catch{}}if(!alive())return;const sv0=readSave();if(sv0&&sv0.dcSnaps&&sv0.dcSnaps.length){try{state.dataDate=sv0.dcDate||'';state.dc=sv0.dcSnaps.map(s=>restore(JSON.parse(s)));state.dcIndex=Math.min(sv0.dcIndex||0,state.dc.length-1);if(sv0.personal){state.personal=restore(JSON.parse(sv0.personal));state.phase=sv0.personalPhase==='input'?'input':'solve';}state.message=`Offline — showing saved ${state.dataDate} puzzles.`;save();return render();}catch{}}state.dc=[];state.message='Could not load daily puzzles. Check connection and retry.';render();}
-load();
+const PIN_KEY='dcsudoku.appPin',PINNED_KEY='dcsudoku.pinnedManifest';
+function vparts(v){const m=String(v||'').trim().match(/^v?(\d+(?:\.\d+){0,3})/);return m?m[1].split('.').map(n=>parseInt(n,10)):[0];}
+function newerManifest(a,b){if(!a)return false;if(!b)return true;const x=vparts(a.version),y=vparts(b.version);const n=Math.max(x.length,y.length);for(let i=0;i<n;i++){const p=x[i]||0,q=y[i]||0;if(p>q)return true;if(p<q)return false;}return String(a.builtAt||'')>String(b.builtAt||'');}
+async function ensureLatestPinned(){
+  try{
+    if(import.meta.env&&import.meta.env.DEV)return;
+    const app=window.__DC_APP__;
+    if(!app||!app.channel)return;
+    if(new URLSearchParams(location.search).get('app')==='local')return;
+    if(localStorage.getItem(PIN_KEY)==='local')return;
+    const cfg=await fetch('./app-config.json',{cache:'no-store'}).then(r=>r.json()).catch(()=>null);
+    const repo=(cfg&&cfg.repo)||'Reboot2004/Sudoku_App';
+    const branch=(cfg&&cfg.deployBranch)||'gh-pages';
+    const mpath=(cfg&&cfg.manifestPath)||'app-manifest.json';
+    const parts=repo.split('/');
+    const bases=[`https://${(parts[0]||'reboot2004').toLowerCase()}.github.io/${repo}`,`https://cdn.jsdelivr.net/gh/${repo}@${branch}`,`https://raw.githubusercontent.com/${repo}/${branch}`];
+    const found=await Promise.all(bases.map(async base=>{
+      try{
+        const c=new AbortController();const t=setTimeout(()=>c.abort(),6000);
+        const url=base.replace(/\/$/,'')+'/'+mpath;
+        const r=await fetch(url+'?_='+Date.now(),{cache:'no-store',signal:c.signal});
+        clearTimeout(t);
+        if(!r.ok)return null;
+        const m=await r.json();
+        return m&&m.version&&m.js?{manifest:m,base,url}:null;
+      }catch{return null;}
+    }));
+    const valid=found.filter(Boolean);
+    const best=valid.reduce((a,b)=>newerManifest(b.manifest,a&&a.manifest)?b:a,null);
+    const current={version:app.version,builtAt:app.build};
+    if(best&&newerManifest(best.manifest,current)){
+      localStorage.removeItem(PINNED_KEY);
+      localStorage.removeItem(PIN_KEY);
+      location.reload();
+      return;
+    }
+    const hist=Array.isArray(app.history)?app.history:[];
+    const entry=hist.find(h=>h&&h.manifest&&h.manifest.version===app.version&&h.manifest.build===app.build)||hist[0];
+    if(entry&&entry.manifest&&entry.manifest.js)localStorage.setItem(PINNED_KEY,JSON.stringify(entry));
+  }catch{}
+}
+load();setTimeout(ensureLatestPinned,800);
