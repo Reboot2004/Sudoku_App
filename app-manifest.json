@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "name": "dc-sudoku-mobile",
-  "version": "0.8.6",
-  "build": "9375063",
-  "builtAt": "2026-12-10T14:56:14.449Z",
-  "js": "assets/app-C6FhpiS6.js",
+  "version": "0.8.7",
+  "build": "7d0db2d",
+  "builtAt": "2026-12-10T15:01:07.137Z",
+  "js": "assets/app-tRDgVxTK.js",
   "css": "assets/app-DjRJaGxv.css"
 }
