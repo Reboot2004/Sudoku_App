@@ -6,18 +6,19 @@ Major release. The app now keeps itself on the newest web build even when the
 phone is offline, and several long-standing freeze/layout bugs are fixed.
 
 ### Offline-latest (headline change)
-- The newest OTA bundle is cached **inside the pinned manifest as data URLs**
-  (JS + CSS source embedded), so the existing APK loader can import it with no
-  network access.
-- Offline launches no longer fall back to the old bundled APK code. After one
-  online launch, the app can start the latest version with Wi-Fi/data off.
 - The pin advances automatically when a newer version is published: a stale
   pin is cleared and the app reloads into the newest build. Manual rollback
   pins are therefore intentionally overridden by newer releases.
 - A small `dcsudoku.latestMeta` record stores version/build/timestamp so the
   comparison stays correct even when CDN sources are briefly inconsistent.
-- Upgrade note: no reinstall is required. The first online launch on v9 seeds
-  the data-URL pin; every later launch is offline-capable.
+- **Offline status (tested 2026-12-10):** an attempt to embed the bundle as
+  data URLs in the pin (v9.0.0/v9.0.1) was **not** successfully imported by the
+  WebView in the installed APK, so offline launches still fall back to the
+  bundled v0.4.0 code. Making offline launches use the latest build requires
+  updating `frontend/src/loader.js` inside the APK (one-time sideload); OTA
+  cannot change the already-installed loader. The data-URL pin logic remains
+  in the web bundle but should be treated as experimental until the loader is
+  updated.
 
 ### Stability
 - Solver has a 120,000-node cap. Unsolvable or contradictory givens used to
