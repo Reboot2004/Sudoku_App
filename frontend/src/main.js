@@ -116,16 +116,18 @@ async function ensureLatestPinned(){
     }));
     const valid=found.filter(Boolean);
     const best=valid.reduce((a,b)=>newerManifest(b.manifest,a&&a.manifest)?b:a,null);
-    const current={version:app.version,builtAt:app.build};
+    const hist=Array.isArray(app.history)?app.history:[];
+    const entry=hist.find(h=>h&&h.manifest&&h.manifest.version===app.version&&h.manifest.build===app.build)||hist[0];
+    const current=entry&&entry.manifest?entry.manifest:{version:app.version,builtAt:app.build};
+    console.log('[autopin] channel='+app.channel+' version='+app.version+' hist='+hist.length+' entry='+!!entry+' sources='+valid.length+' best='+(best?best.manifest.version:'none'));
     if(best&&newerManifest(best.manifest,current)){
+      console.log('[autopin] newer remote found, clearing pin and reloading');
       localStorage.removeItem(PINNED_KEY);
       localStorage.removeItem(PIN_KEY);
       location.reload();
       return;
     }
-    const hist=Array.isArray(app.history)?app.history:[];
-    const entry=hist.find(h=>h&&h.manifest&&h.manifest.version===app.version&&h.manifest.build===app.build)||hist[0];
-    if(entry&&entry.manifest&&entry.manifest.js)localStorage.setItem(PINNED_KEY,JSON.stringify(entry));
+    if(entry&&entry.manifest&&entry.manifest.js){localStorage.setItem(PINNED_KEY,JSON.stringify(entry));console.log('[autopin] pinned '+entry.manifest.version);}
   }catch{}
 }
 load();setTimeout(ensureLatestPinned,800);
