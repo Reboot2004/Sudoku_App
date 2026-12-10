@@ -90,10 +90,25 @@ async function load(manual){const seq=++loadSeq;const alive=()=>seq===loadSeq;if
 const PIN_KEY='dcsudoku.appPin',PINNED_KEY='dcsudoku.pinnedManifest';
 function vparts(v){const m=String(v||'').trim().match(/^v?(\d+(?:\.\d+){0,3})/);return m?m[1].split('.').map(n=>parseInt(n,10)):[0];}
 function newerManifest(a,b){if(!a)return false;if(!b)return true;const x=vparts(a.version),y=vparts(b.version);const n=Math.max(x.length,y.length);for(let i=0;i<n;i++){const p=x[i]||0,q=y[i]||0;if(p>q)return true;if(p<q)return false;}if(typeof a.builtAt==='string'&&typeof b.builtAt==='string')return a.builtAt>b.builtAt;return false;}
+async function cacheLatestBundle(entry){
+  try{
+    if(!('serviceWorker' in navigator)||!('caches' in window))return;
+    await navigator.serviceWorker.register('./sw.js').catch(()=>{});
+    const m=entry.manifest;
+    const urls=[entry.url];
+    if(m.js)urls.push(new URL(m.js,entry.url).toString());
+    if(m.css)urls.push(new URL(m.css,entry.url).toString());
+    const cache=await caches.open('dc-app-v1');
+    await Promise.all(urls.map(u=>cache.add(u).catch(()=>{})));
+    const label=document.querySelector('#ota-badge span');
+    if(label)label.textContent=`v${m.version} · pinned`;
+  }catch{}
+}
 async function ensureLatestPinned(){
   try{
     if(import.meta.env&&import.meta.env.DEV)return;
     const app=window.__DC_APP__;
+    console.log('[autopin] storedPin='+!!localStorage.getItem(PINNED_KEY)+' appPin='+localStorage.getItem(PIN_KEY)+' dcPin='+(app&&app.pin)+' pinnedVer='+(app&&app.pinnedVersion));
     if(!app||!app.channel)return;
     if(new URLSearchParams(location.search).get('app')==='local')return;
     if(localStorage.getItem(PIN_KEY)==='local')return;
@@ -139,7 +154,7 @@ async function ensureLatestPinned(){
       location.reload();
       return;
     }
-    if(entry&&entry.manifest&&entry.manifest.js){localStorage.setItem(PINNED_KEY,JSON.stringify(entry));console.log('[autopin] pinned '+entry.manifest.version);}
+    if(entry&&entry.manifest&&entry.manifest.js){localStorage.setItem(PINNED_KEY,JSON.stringify(entry));console.log('[autopin] pinned '+entry.manifest.version);await cacheLatestBundle(entry);}
   }catch{}
 }
 load();setTimeout(ensureLatestPinned,800);
