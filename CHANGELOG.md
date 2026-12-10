@@ -11,14 +11,12 @@ phone is offline, and several long-standing freeze/layout bugs are fixed.
   pins are therefore intentionally overridden by newer releases.
 - A small `dcsudoku.latestMeta` record stores version/build/timestamp so the
   comparison stays correct even when CDN sources are briefly inconsistent.
-- **Offline status (tested 2026-12-10):** an attempt to embed the bundle as
-  data URLs in the pin (v9.0.0/v9.0.1) was **not** successfully imported by the
-  WebView in the installed APK, so offline launches still fall back to the
-  bundled v0.4.0 code. Making offline launches use the latest build requires
-  updating `frontend/src/loader.js` inside the APK (one-time sideload); OTA
-  cannot change the already-installed loader. The data-URL pin logic remains
-  in the web bundle but should be treated as experimental until the loader is
-  updated.
+- **Offline fix (v9.0.2, requires the new APK):** the baked-in loader now saves
+  the newest remote JS/CSS in `dcsudoku.offlineBundle` and, when no network is
+  available, boots that cached bundle via blob URLs before ever falling back
+  to the old bundled code. The experimental data-URL pin logic from v9.0.0/1
+  was not usable by the old WebView and should be ignored; the fix lives in
+  `loader.js` and therefore needs the one-time APK install.
 
 ### Stability
 - Solver has a 120,000-node cap. Unsolvable or contradictory givens used to

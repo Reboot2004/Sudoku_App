@@ -9,6 +9,7 @@ const PIN_KEY = 'dcsudoku.appPin'; // 'local' | 'remote' | null (legacy simple p
 const PINNED_KEY = 'dcsudoku.pinnedManifest'; // JSON {manifest, base, url} when user pins/rollbacks to a specific version
 const HISTORY_KEY = 'dcsudoku.versionHistory'; // [{version, build, builtAt, manifest, base, url}]
 const META_KEY = 'dcsudoku.appMeta'; // last running { version, channel }
+const OFFLINE_KEY = 'dcsudoku.offlineBundle'; // newest remote JS/CSS saved for offline boot
 const LOCAL_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
 
 const DEFAULT_CONFIG = {
@@ -37,6 +38,42 @@ async function fetchJson(url) {
     return null;
   } finally {
     done();
+  }
+}
+
+async function fetchText(url) {
+  const { signal, done } = withTimeout(TIMEOUT_MS);
+  try {
+    const r = await fetch(url + (url.includes('?') ? '&' : '?') + '_=' + Date.now(), { cache: 'no-store', signal });
+    if (!r.ok) return null;
+    return await r.text();
+  } catch {
+    return null;
+  } finally {
+    done();
+  }
+}
+
+function readOfflineBundle() {
+  try {
+    const b = JSON.parse(localStorage.getItem(OFFLINE_KEY) || 'null');
+    return b && typeof b.js === 'string' && b.version ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveOfflineBundle(manifest, manifestUrl) {
+  try {
+    if (!manifest || !manifest.js || /^(data:|blob:)/.test(manifest.js)) return;
+    const js = await fetchText(new URL(manifest.js, manifestUrl).toString());
+    if (!js) return;
+    const css = manifest.css ? await fetchText(new URL(manifest.css, manifestUrl).toString()) : null;
+    localStorage.setItem(OFFLINE_KEY, JSON.stringify({
+      version: manifest.version, build: manifest.build, builtAt: manifest.builtAt, js, css,
+    }));
+  } catch {
+    /* offline cache is best-effort */
   }
 }
 
@@ -240,6 +277,25 @@ async function boot() {
     ? local
     : { schema: 1, name: 'dc-sudoku-mobile', version: LOCAL_VERSION, js: null, css: null };
 
+  const tryOfflineBundle = async () => {
+    const cached = readOfflineBundle();
+    if (!cached || !isNewer(cached, localManifest)) return false;
+    try {
+      const jsBlob = URL.createObjectURL(new Blob([cached.js], { type: 'text/javascript' }));
+      const cssBlob = cached.css ? URL.createObjectURL(new Blob([cached.css], { type: 'text/css' })) : null;
+      await loadCss(cssBlob);
+      await import(/* @vite-ignore */ jsBlob);
+      runningManifest = { schema: 1, name: 'dc-sudoku-mobile', version: cached.version, build: cached.build, builtAt: cached.builtAt, js: 'offline.js', css: cached.css ? 'offline.css' : null };
+      version = cached.version;
+      channel = 'offline';
+      markBooted();
+      return true;
+    } catch (e) {
+      console.warn('[ota-loader] offline bundle failed', e);
+      return false;
+    }
+  };
+
   const remotes = [];
   if (force !== 'local') {
     const bases = defaultRemoteBases(cfg);
@@ -252,6 +308,7 @@ async function boot() {
     );
     for (const r of results) if (r) remotes.push(r);
   }
+  if (!remotes.length && await tryOfflineBundle()) return;
 
   let choice;
   let pinnedActive = false;
@@ -313,6 +370,7 @@ async function boot() {
       const histUrl = choice.channel==='pinned'? choice.url : choice.channel==='remote'? remotes.find(r=>r.manifest===choice.manifest)?.url : localUrl;
       const histBase = choice.base ?? null;
       pushHistory({ manifest: runningManifest, base: histBase, url: histUrl });
+      if ((channel === 'remote' || channel === 'pinned') && histUrl) void saveOfflineBundle(runningManifest, histUrl);
     }catch{}
     const hist = readHistory();
     const pinnedVer = pinned ? pinned.manifest.version : null;
@@ -378,6 +436,7 @@ async function boot() {
       markBooted();
       return;
     }
+    if (await tryOfflineBundle()) return;
     if (await runLocalBundleFallback()) {
       channel = 'local';
       version = LOCAL_VERSION;
@@ -387,7 +446,8 @@ async function boot() {
     }
     throw new Error('no bundle found');
   } catch (e) {
-    // Remote/pinned failed after being selected -> fall back to bundled code.
+    // Remote/pinned failed after being selected -> newest cached offline bundle first.
+    if (await tryOfflineBundle()) return;
     if (channel === 'remote' || channel === 'pinned') {
       try {
         if (localManifest.js) {
