@@ -102,6 +102,7 @@ async function cacheLatestBundle(entry){
     const pinned=Object.assign({},m,{js:'data:text/javascript;base64,'+b64u(js),css});
     localStorage.setItem(PINNED_KEY,JSON.stringify({manifest:pinned,base:null,url:entry.url}));
     localStorage.setItem('dcsudoku.latestMeta',JSON.stringify({version:m.version,build:m.build,builtAt:m.builtAt}));
+    console.log('[autopin] cached js='+js.length+' css='+!!css+' pinBytes='+(localStorage.getItem(PINNED_KEY)||'').length);
     const label=document.querySelector('#ota-badge span');
     if(label)label.textContent=`v${m.version} · pinned`;
   }catch{}
