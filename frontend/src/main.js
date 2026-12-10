@@ -116,17 +116,22 @@ async function ensureLatestPinned(){
     }));
     const valid=found.filter(Boolean);
     const best=valid.reduce((a,b)=>newerManifest(b.manifest,a&&a.manifest)?b:a,null);
-    let entry=valid.find(x=>x.manifest.version===app.version);
-    if(!entry){
+    let entry=null;
+    const res=(performance.getEntriesByType&&performance.getEntriesByType('resource'))||[];
+    for(const e of res){
+      const name=e.name||'';
+      const i=name.indexOf('/assets/app-');
+      if(i<=0)continue;
       try{
-        const url=new URL('./app-manifest.json',location.href).toString();
+        const url=name.slice(0,i)+'/app-manifest.json';
         const r=await fetch(url+'?_='+Date.now(),{cache:'no-store'});
-        const m=r.ok?await r.json():null;
-        if(m&&m.version===app.version)entry={manifest:m,base:null,url};
+        if(!r.ok)continue;
+        const m=await r.json();
+        if(m&&m.js){entry={manifest:m,base:name.slice(0,i),url};break;}
       }catch{}
     }
     const current=entry&&entry.manifest?entry.manifest:{version:app.version,builtAt:app.build};
-    console.log('[autopin] channel='+app.channel+' version='+app.version+' entry='+!!entry+' sources='+valid.length+' best='+(best?best.manifest.version:'none')+' bestAt='+(best?best.manifest.builtAt:'')+' curAt='+(current&&current.builtAt||''));
+    console.log('[autopin] channel='+app.channel+' version='+app.version+' entry='+!!entry+' sources='+valid.length+' best='+(best?best.manifest.version:'none')+' curAt='+(current&&current.builtAt||''));
     if(entry&&best&&newerManifest(best.manifest,current)){
       console.log('[autopin] newer remote found, clearing pin and reloading');
       localStorage.removeItem(PINNED_KEY);
