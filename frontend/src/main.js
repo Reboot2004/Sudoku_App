@@ -116,7 +116,7 @@ async function ensureLatestPinned(){
     }));
     const valid=found.filter(Boolean);
     const best=valid.reduce((a,b)=>newerManifest(b.manifest,a&&a.manifest)?b:a,null);
-    let entry=valid.find(x=>x.manifest.version===app.version&&x.manifest.build===app.build);
+    let entry=valid.find(x=>x.manifest.version===app.version);
     if(!entry){
       try{
         const url=new URL('./app-manifest.json',location.href).toString();
