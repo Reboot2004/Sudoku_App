@@ -116,7 +116,7 @@ async function ensureLatestPinned(){
     }));
     const valid=found.filter(Boolean);
     const best=valid.reduce((a,b)=>newerManifest(b.manifest,a&&a.manifest)?b:a,null);
-    let entry=valid.find(x=>x.manifest.version===app.version&&x.manifest.build===app.build)||valid[0];
+    let entry=valid.find(x=>x.manifest.version===app.version&&x.manifest.build===app.build);
     if(!entry){
       try{
         const url=new URL('./app-manifest.json',location.href).toString();
@@ -127,7 +127,7 @@ async function ensureLatestPinned(){
     }
     const current=entry&&entry.manifest?entry.manifest:{version:app.version,builtAt:app.build};
     console.log('[autopin] channel='+app.channel+' version='+app.version+' entry='+!!entry+' sources='+valid.length+' best='+(best?best.manifest.version:'none')+' bestAt='+(best?best.manifest.builtAt:'')+' curAt='+(current&&current.builtAt||''));
-    if(best&&newerManifest(best.manifest,current)){
+    if(entry&&best&&newerManifest(best.manifest,current)){
       console.log('[autopin] newer remote found, clearing pin and reloading');
       localStorage.removeItem(PINNED_KEY);
       localStorage.removeItem(PIN_KEY);
