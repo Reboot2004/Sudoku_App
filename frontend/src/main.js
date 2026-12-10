@@ -90,16 +90,18 @@ async function load(manual){const seq=++loadSeq;const alive=()=>seq===loadSeq;if
 const PIN_KEY='dcsudoku.appPin',PINNED_KEY='dcsudoku.pinnedManifest';
 function vparts(v){const m=String(v||'').trim().match(/^v?(\d+(?:\.\d+){0,3})/);return m?m[1].split('.').map(n=>parseInt(n,10)):[0];}
 function newerManifest(a,b){if(!a)return false;if(!b)return true;const x=vparts(a.version),y=vparts(b.version);const n=Math.max(x.length,y.length);for(let i=0;i<n;i++){const p=x[i]||0,q=y[i]||0;if(p>q)return true;if(p<q)return false;}if(typeof a.builtAt==='string'&&typeof b.builtAt==='string')return a.builtAt>b.builtAt;return false;}
+function b64u(s){return btoa(unescape(encodeURIComponent(s)));}
+async function fetchText(url){const c=new AbortController();const t=setTimeout(()=>c.abort(),8000);try{const r=await fetch(url+'?_='+Date.now(),{cache:'no-store',signal:c.signal});if(!r.ok)return null;return await r.text();}catch{return null;}finally{clearTimeout(t);}}
 async function cacheLatestBundle(entry){
   try{
-    if(!('serviceWorker' in navigator)||!('caches' in window))return;
-    await navigator.serviceWorker.register('./sw.js').catch(()=>{});
     const m=entry.manifest;
-    const urls=[entry.url];
-    if(m.js)urls.push(new URL(m.js,entry.url).toString());
-    if(m.css)urls.push(new URL(m.css,entry.url).toString());
-    const cache=await caches.open('dc-app-v1');
-    await Promise.all(urls.map(u=>cache.add(u).catch(()=>{})));
+    const js=await fetchText(new URL(m.js,entry.url).toString());
+    if(!js)return;
+    let css=m.css;
+    if(m.css){const text=await fetchText(new URL(m.css,entry.url).toString());if(text)css='data:text/css;base64,'+b64u(text);}
+    const pinned=Object.assign({},m,{js:'data:text/javascript;base64,'+b64u(js),css});
+    localStorage.setItem(PINNED_KEY,JSON.stringify({manifest:pinned,base:null,url:entry.url}));
+    localStorage.setItem('dcsudoku.latestMeta',JSON.stringify({version:m.version,build:m.build,builtAt:m.builtAt}));
     const label=document.querySelector('#ota-badge span');
     if(label)label.textContent=`v${m.version} · pinned`;
   }catch{}
@@ -145,11 +147,13 @@ async function ensureLatestPinned(){
         if(m&&m.js){entry={manifest:m,base:name.slice(0,i),url};break;}
       }catch{}
     }
-    const current=entry&&entry.manifest?entry.manifest:{version:app.version,builtAt:app.build};
-    console.log('[autopin] channel='+app.channel+' version='+app.version+' entry='+!!entry+' sources='+valid.length+' best='+(best?best.manifest.version:'none')+' curAt='+(current&&current.builtAt||''));
-    if(entry&&best&&newerManifest(best.manifest,current)){
+    let meta=null;try{meta=JSON.parse(localStorage.getItem('dcsudoku.latestMeta')||'null');}catch{}
+    const current=meta||(entry&&entry.manifest)||{version:app.version,builtAt:app.build};
+    console.log('[autopin] channel='+app.channel+' version='+app.version+' entry='+!!entry+' meta='+!!meta+' sources='+valid.length+' best='+(best?best.manifest.version:'none'));
+    if((entry||meta)&&best&&newerManifest(best.manifest,current)){
       console.log('[autopin] newer remote found, clearing pin and reloading');
       localStorage.removeItem(PINNED_KEY);
+      localStorage.removeItem('dcsudoku.latestMeta');
       localStorage.removeItem(PIN_KEY);
       location.reload();
       return;
