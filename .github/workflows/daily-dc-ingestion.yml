@@ -87,6 +87,10 @@ jobs:
         if: steps.guard.outputs.skip != 'true'
         shell: bash
         run: |
+          # GitHub's Ubuntu image ships a Microsoft apt repo that can return
+          # 403 and abort `apt-get update` (seen 2026-12-17). Drop only those
+          # repo files; Tesseract comes from Ubuntu's own universe repo.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
           tesseract --version | head -n 1
